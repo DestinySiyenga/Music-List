@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>December Shutdown White River</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--dusk:#2a1248;--plum:#43195c;--coral:#ff5d6c;--sun:#ffb627;--cream:#fff6e8;--hill:#10302b}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Bricolage Grotesque",system-ui,sans-serif;background:var(--dusk);color:var(--cream);line-height:1.4}
+header{position:relative;overflow:hidden;text-align:center;padding:36px 16px 110px;background:linear-gradient(var(--dusk),#8a2a6b 55%,var(--coral))}
+.sun{width:170px;height:170px;margin:0 auto -55px;border-radius:50%;background:radial-gradient(circle,var(--dusk) 0 5px,var(--coral) 6px 30px,transparent 31px),repeating-radial-gradient(circle,var(--sun) 0 5px,#f29a1f 6px 7px);position:relative;animation:spin 8s linear infinite}
+.sun:after{content:"";position:absolute;left:50%;top:12px;width:10px;height:30px;border-radius:9px;background:#fff8}
+h1{position:relative;z-index:2;font-size:clamp(2.3rem,10vw,4.6rem);font-weight:800;line-height:.98;text-shadow:0 4px 0 var(--dusk)}
+.hill{position:absolute;bottom:-2px;left:0;width:100%;height:80px}
+.eq{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:center;gap:5px;height:34px;align-items:flex-end}
+.eq i{width:7px;height:100%;background:var(--sun);border-radius:4px;transform-origin:bottom;animation:beat .9s ease-in-out infinite alternate}
+main{max-width:640px;margin:auto;padding:20px 16px}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;font-size:1rem;padding:14px 18px;border-radius:40px;border:2px solid var(--sun);background:var(--cream);color:var(--dusk)}
+button{font:inherit;font-weight:800;border:0;border-radius:40px;padding:11px 18px;background:var(--sun);color:var(--dusk);cursor:pointer}
+button:hover{filter:brightness(1.1)}button:active{transform:scale(.94)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cream);outline-offset:2px}
+button:disabled{background:#8ee6a8;cursor:default}
+h2{margin:30px 0 8px;font-size:1.5rem}
+ul{list-style:none;padding:0}
+li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #fff2}
+li.new{animation:pop .4s ease-out}
+img,.noart{width:54px;height:54px;border-radius:10px;background:var(--plum);flex:none}
+.info{flex:1;min-width:0}.info b,.info span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.info span{font-size:.85rem;opacity:.75}
+.quiet{background:transparent;color:var(--cream);border:2px solid #fff5}
+#status,#mode{margin-top:10px;opacity:.85}
+#mode{color:var(--sun)}
+footer{text-align:center;padding:34px 16px;background:var(--hill);margin-top:30px}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes beat{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
+@keyframes pop{from{opacity:0;transform:translateX(-24px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="sun" aria-hidden="true"></div>
+  <h1>December Shutdown<br>White River</h1>
+  <svg class="hill" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true"><path fill="#2a1248" d="M0 45Q70 5 150 35T290 30T400 20V80H0Z"/></svg>
+  <div class="eq" id="eq" aria-hidden="true"></div>
+</header>
+<main>
+  <form id="form">
+    <input id="q" type="search" placeholder="Song or artist" aria-label="Song or artist" required>
+    <button>Search</button>
+  </form>
+  <p id="status" role="status"></p>
+  <ul id="results"></ul>
+  <h2>Party list (<span id="count">0</span>)</h2>
+  <p id="mode"></p>
+  <ul id="list"></ul>
+  <p style="margin-top:14px"><button id="dl">Download list (.txt)</button></p>
+</main>
+<footer><p>Coded by Nexolve</p><p><b>Owner: Destiny Siyenga</b></p></footer>
+
+<script>
+// PASTE your Firebase Realtime Database URL between the quotes (see SETUP.md)
+const DB_URL = "https://music-6071a-default-rtdb.europe-west1.firebasedatabase.app";
+
+const $ = id => document.getElementById(id);
+const base = DB_URL.replace(/\/+$/, "");
+let songs = {};
+const mine = new Set(load("mine", []));
+
+function load(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+for (let i = 0; i < 18; i++) {
+  const bar = document.createElement("i");
+  bar.style.animationDelay = -(Math.random() * 2) + "s";
+  $("eq").append(bar);
+}
+
+// JSONP works on any static host, including GitHub Pages
+function jsonp(url){
+  return new Promise((ok, fail) => {
+    const name = "cb" + Date.now() + Math.floor(Math.random() * 1e4);
+    const s = document.createElement("script");
+    const done = () => { clearTimeout(t); s.remove(); window[name] = () => {}; };
+    const t = setTimeout(() => { done(); fail(); }, 8000);
+    window[name] = data => { done(); ok(data); };
+    s.onerror = () => { done(); fail(); };
+    s.src = url + "&callback=" + name;
+    document.head.append(s);
+  });
+}
+
+async function search(term){
+  const q = encodeURIComponent(term);
+  try {
+    const d = await jsonp(`https://itunes.apple.com/search?media=music&entity=song&country=ZA&limit=12&term=${q}`);
+    return d.results.map(r => ({ id:"a" + r.trackId, title:r.trackName, artist:r.artistName,
+      album:r.collectionName || "", art:r.artworkUrl100 || "", secs:Math.round((r.trackTimeMillis || 0) / 1000) }));
+  } catch {
+    // Backup source if Apple doesn't answer
+    const d = await jsonp(`https://api.deezer.com/search?output=jsonp&limit=12&q=${q}`);
+    return d.data.map(r => ({ id:"d" + r.id, title:r.title, artist:r.artist.name,
+      album:r.album.title || "", art:r.album.cover_medium || "", secs:r.duration }));
+  }
+}
+
+function row(song, label, action, quiet){
+  const li = document.createElement("li");
+  const art = document.createElement(String(song.art).startsWith("https://") ? "img" : "div");
+  if (art.tagName === "IMG") { art.src = song.art; art.alt = ""; } else art.className = "noart";
+  const info = document.createElement("div"); info.className = "info";
+  const b = document.createElement("b"); b.textContent = song.title;
+  const a = document.createElement("span"); a.textContent = song.artist;
+  const m = document.createElement("span");
+  m.textContent = [song.album, song.secs ? Math.floor(song.secs/60) + ":" + String(song.secs%60).padStart(2,"0") : ""].filter(Boolean).join(", ");
+  info.append(b, a, m);
+  li.append(art, info);
+  if (label) {
+    const btn = document.createElement("button");
+    btn.textContent = label; if (quiet) btn.className = "quiet";
+    btn.disabled = !action;
+    btn.onclick = () => action(btn);
+    li.append(btn);
+  }
+  return li;
+}
+
+async function api(path, options){
+  const res = await fetch(`${base}/songs${path}.json`, options);
+  if (!res.ok) throw new Error();
+  return res.json();
+}
+
+async function refresh(){
+  try {
+    songs = base ? (await api("")) || {} : load("songs", {});
+    $("mode").textContent = base ? "" : "Test mode: songs are only saved on this device.";
+    draw();
+  } catch { $("mode").textContent = "Can’t load the shared list. Check your connection."; }
+}
+
+let shown = new Set();
+function draw(){
+  const entries = Object.entries(songs).sort((a,b) => (a[1].at || 0) - (b[1].at || 0));
+  $("count").textContent = entries.length;
+  $("list").replaceChildren(...entries.map(([id, s]) => {
+    const li = row(s, mine.has(id) ? "Remove" : "", () => remove(id), true);
+    if (!shown.has(id)) li.className = "new";
+    return li;
+  }));
+  if (!entries.length) $("list").textContent = "No songs yet. Search and add the first one.";
+  shown = new Set(Object.keys(songs));
+  document.querySelectorAll("#results button").forEach(btn => {
+    const added = btn.dataset.id in songs;
+    btn.disabled = added; btn.textContent = added ? "Added" : "Add";
+  });
+}
+
+async function add(song, btn){
+  btn.disabled = true;
+  const { id, ...data } = song; data.at = Date.now();
+  try {
+    if (base) await api("/" + id, { method:"PUT", body:JSON.stringify(data) });
+    else save("songs", { ...load("songs", {}), [id]: data });
+    mine.add(id); save("mine", [...mine]);
+    $("status").textContent = `Added ${song.title}.`;
+  } catch { $("status").textContent = "Couldn’t add it. It may already be on the list."; btn.disabled = false; }
+  refresh();
+}
+
+async function remove(id){
+  try {
+    if (base) await api("/" + id, { method:"DELETE" });
+    else { const s = load("songs", {}); delete s[id]; save("songs", s); }
+    mine.delete(id); save("mine", [...mine]);
+  } catch { $("status").textContent = "Couldn’t remove it. Try again."; }
+  refresh();
+}
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  $("status").textContent = "Searching…";
+  $("results").replaceChildren();
+  try {
+    const found = await search($("q").value.trim());
+    $("status").textContent = found.length ? "" : "No songs found. Try a different spelling.";
+    $("results").replaceChildren(...found.map(s => {
+      const li = row(s, "Add", btn => add(s, btn));
+      li.className = "new";
+      li.querySelector("button").dataset.id = s.id;
+      return li;
+    }));
+    draw();
+  } catch { $("status").textContent = "Search failed. Wait a minute and try again."; }
+};
+
+$("dl").onclick = async () => {
+  await refresh();
+  const lines = Object.values(songs).sort((a,b) => (a.at||0) - (b.at||0)).map(s => `${s.title} - ${s.artist}`);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type:"text/plain" }));
+  a.download = "december-shutdown-playlist.txt";
+  a.click();
+};
+
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+</script>
+</body>
+</html>
